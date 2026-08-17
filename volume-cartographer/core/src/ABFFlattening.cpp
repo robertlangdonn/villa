@@ -2404,6 +2404,11 @@ QuadSurface* abfFlattenToNewSurface(const QuadSurface& surface, const ABFConfig&
     cv::Vec2f outScale = surface._scale;
 
     QuadSurface* result = new QuadSurface(outPoints, outScale);
+    // Flattening changes the sampled geometry, but not its provenance. Keep
+    // the input metadata so the output remains traceable to its source
+    // volume, seed, and growth parameters. QuadSurface::save() refreshes the
+    // derived bbox/scale and assigns the output UUID.
+    result->meta = surface.meta;
 
     // Step 7: Optionally rotate to place highest Z values at top (row 0)
     if (config.rotateHighZToTop) {

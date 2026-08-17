@@ -8,10 +8,12 @@
 #include <tiffio.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <limits>
 #include <string>
 #include "vc/core/util/MemMap.hpp"
 #include <vector>
@@ -170,7 +172,47 @@ int main(int argc, char* argv[])
     }
 
     Json meta = Json::parse_file(src / "meta.json");
-    if (meta.contains("bbox")) meta.erase("bbox");
+    // Preserve provenance and replace only the derived bbox. Removing it
+    // makes the trimmed surface invisible to downstream overlap and seed
+    // discovery checks that require tifxyz metadata to contain bbox.
+    cv::Vec3f bboxLo(
+        std::numeric_limits<float>::max(),
+        std::numeric_limits<float>::max(),
+        std::numeric_limits<float>::max());
+    cv::Vec3f bboxHi(
+        std::numeric_limits<float>::lowest(),
+        std::numeric_limits<float>::lowest(),
+        std::numeric_limits<float>::lowest());
+    bool haveBbox = false;
+    for (int r = 0; r < trimmed.rows; ++r) {
+        for (int c = 0; c < trimmed.cols; ++c) {
+            const cv::Vec3f& point = trimmed(r, c);
+            if (point[0] == -1.f || !std::isfinite(point[0]) ||
+                !std::isfinite(point[1]) || !std::isfinite(point[2])) {
+                continue;
+            }
+            haveBbox = true;
+            for (int axis = 0; axis < 3; ++axis) {
+                bboxLo[axis] = std::min(bboxLo[axis], point[axis]);
+                bboxHi[axis] = std::max(bboxHi[axis], point[axis]);
+            }
+        }
+    }
+    if (!haveBbox) {
+        std::cerr << "error: trimmed grid contains no finite valid points\n";
+        fs::remove_all(stage);
+        return EXIT_FAILURE;
+    }
+    Json lo = Json::array();
+    Json hi = Json::array();
+    for (int axis = 0; axis < 3; ++axis) {
+        lo.push_back(bboxLo[axis]);
+        hi.push_back(bboxHi[axis]);
+    }
+    Json bbox = Json::array();
+    bbox.push_back(std::move(lo));
+    bbox.push_back(std::move(hi));
+    meta["bbox"] = std::move(bbox);
     {
         std::ofstream out(stage / "meta.json");
         out << meta.dump(4) << std::endl;

@@ -268,6 +268,9 @@ vc_add_test(NAME test_point_collection_widget
 
 vc_add_test(NAME test_quadsurface_save_roundtrip)
 
+vc_add_test(NAME test_abf_flatten_metadata
+    LIBS doctest::doctest vc_core vc_flattening)
+
 vc_add_test(NAME test_atomic_imwrite_multi)
 
 vc_add_test(NAME test_post_process)
